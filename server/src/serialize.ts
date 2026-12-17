@@ -32,6 +32,7 @@ export function bookOut(
     description: b.description,
     images: JSON.parse(b.images) as string[],
     mode: b.mode,
+    marketPrice: b.marketPrice,
     depositAmount: b.depositAmount,
     loanDays: b.loanDays,
     status: b.status,

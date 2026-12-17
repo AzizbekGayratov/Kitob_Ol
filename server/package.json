@@ -7,7 +7,7 @@
     "typecheck": "tsc --noEmit",
     "db:setup": "prisma db push && tsx prisma/seed.ts",
     "db:reset": "tsx prisma/seed.ts",
-    "test": "tsx --test src/loans.test.ts"
+    "test": "tsx --test src/loans.test.ts src/deposit.test.ts"
   },
   "description": "KitobOL API: book sharing with refundable deposits",
   "dependencies": {

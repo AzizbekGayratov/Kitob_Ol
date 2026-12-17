@@ -9,7 +9,8 @@ import { useAuth } from "@/auth/Auth";
 import { PageTitle } from "@/components/Layout";
 import { Button, Card, ErrorNote, Field, Input, PageSpinner, Select, Spinner, Textarea } from "@/components/ui";
 import { useI18n } from "@/i18n/I18n";
-import { cn } from "@/lib/format";
+import { cn, money } from "@/lib/format";
+import { DEPOSIT_SHARE, depositFor } from "@/lib/deposit";
 
 type Form = {
   title: string;
@@ -20,7 +21,7 @@ type Form = {
   description: string;
   images: string[];
   mode: BookMode;
-  depositAmount: string;
+  marketPrice: string;
   loanDays: string;
   cityId: string;
   districtId: string;
@@ -35,7 +36,7 @@ const empty: Form = {
   description: "",
   images: [],
   mode: "LEND",
-  depositAmount: "",
+  marketPrice: "",
   loanDays: "21",
   cityId: "",
   districtId: "",
@@ -71,7 +72,7 @@ export default function ShareBook() {
         description: b.description,
         images: b.images,
         mode: b.mode,
-        depositAmount: b.mode === "LEND" ? String(b.depositAmount) : "",
+        marketPrice: b.marketPrice ? String(b.marketPrice) : "",
         loanDays: String(b.loanDays),
         cityId: String(b.city?.id ?? ""),
         districtId: String(b.district?.id ?? ""),
@@ -110,7 +111,7 @@ export default function ShareBook() {
       description: f.description,
       images: f.images,
       mode: f.mode,
-      depositAmount: f.mode === "LEND" ? Number(f.depositAmount.replace(/\s/g, "")) : 0,
+      marketPrice: Number(f.marketPrice.replace(/\s/g, "")) || 0,
       loanDays: Number(f.loanDays),
       cityId: Number(f.cityId),
       districtId: f.districtId ? Number(f.districtId) : null,
@@ -232,12 +233,13 @@ export default function ShareBook() {
           </div>
           {f.mode === "LEND" && (
             <div className="grid gap-5 sm:grid-cols-2">
-              <Field label={t("share.deposit")} hint={t("share.depositHint")}>
-                <Input required inputMode="numeric" value={f.depositAmount} onChange={(e) => set("depositAmount", e.target.value.replace(/[^\d\s]/g, ""))} placeholder="50 000" />
+              <Field label={t("share.price")} hint={t("share.priceHint")}>
+                <Input required inputMode="numeric" value={f.marketPrice} onChange={(e) => set("marketPrice", e.target.value.replace(/[^\d\s]/g, ""))} placeholder="60 000" />
               </Field>
               <Field label={t("share.loanDays")}>
                 <Input required type="number" min={3} max={90} value={f.loanDays} onChange={(e) => set("loanDays", e.target.value)} />
               </Field>
+              <DepositPreview price={Number(f.marketPrice.replace(/\s/g, "")) || 0} condition={f.condition} />
             </div>
           )}
         </Card>
@@ -272,6 +274,21 @@ export default function ShareBook() {
           {editing ? t("share.submitEdit") : t("share.submitNew")}
         </Button>
       </form>
+    </div>
+  );
+}
+
+/** Shows the deposit worked out from the price, and why, while the owner types. */
+function DepositPreview({ price, condition }: { price: number; condition: BookCondition }) {
+  const { t } = useI18n();
+  const pct = Math.round(DEPOSIT_SHARE[condition] * 100);
+  return (
+    <div className="rounded-xl bg-amber/10 p-4 text-sm text-ink sm:col-span-2">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="font-medium">{t("share.depositIs")}</span>
+        <span className="font-serif text-xl font-semibold">{price >= 5000 ? `${money(depositFor(price, condition))} so'm` : "—"}</span>
+      </div>
+      <p className="mt-1 text-ink-soft">{t(`share.depositWhy.${condition}` as const, { pct: String(pct) })}</p>
     </div>
   );
 }

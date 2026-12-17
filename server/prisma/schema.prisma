@@ -16,6 +16,7 @@ model User {
   name       String
   email      String?  @unique
   phone      String?  @unique
+  passwordHash String? // scrypt "salt:hash", see src/passwords.ts
   bio        String   @default("")
   avatarUrl  String?
   cityId     Int?
@@ -29,18 +30,6 @@ model User {
   reviewsWritten  Review[] @relation("ReviewAuthor")
   reviewsReceived Review[] @relation("ReviewTarget")
   loanEvents   LoanEvent[]
-}
-
-// One-time sign-in codes sent by email or SMS.
-model OtpCode {
-  id        String   @id @default(cuid())
-  target    String // email address or phone number
-  code      String
-  expiresAt DateTime
-  used      Boolean  @default(false)
-  createdAt DateTime @default(now())
-
-  @@index([target])
 }
 
 model City {
@@ -86,7 +75,8 @@ model Book {
   description   String    @default("")
   images        String    @default("[]") // JSON array of image URLs
   mode          String // LEND (comes back, with a refundable deposit) | GIVEAWAY (free, stays with the reader)
-  depositAmount Int       @default(0) // in so'm
+  marketPrice   Int       @default(0) // what a copy costs to buy today, in so'm (set by the owner)
+  depositAmount Int       @default(0) // in so'm, worked out from marketPrice, see src/deposit.ts
   loanDays      Int       @default(21)
   cityId        Int
   city          City      @relation(fields: [cityId], references: [id])

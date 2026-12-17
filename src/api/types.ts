@@ -27,6 +27,7 @@ export type Book = {
   description: string;
   images: string[];
   mode: BookMode;
+  marketPrice: number;
   depositAmount: number;
   loanDays: number;
   status: BookStatus;

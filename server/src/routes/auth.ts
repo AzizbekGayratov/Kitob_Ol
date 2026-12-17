@@ -2,71 +2,61 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { issueTokens, me, requireAuth, verify } from "../auth.js";
-import { badRequest, notFound, parse, route } from "../http.js";
+import { badRequest, HttpError, notFound, parse, route } from "../http.js";
+import { checkPassword, clearFailures, hashPassword, recordFailure, tooManyTries } from "../passwords.js";
 import { publicUser } from "../serialize.js";
 
 export const authRouter = Router();
 
-const isProd = process.env.NODE_ENV === "production";
-const CODE_TTL_MS = 10 * 60 * 1000;
+// Free sign-in: email or phone number with a password. No codes are sent,
+// so there is nothing to pay for (SMS costs money per message).
 
-const target = z.object({
-  email: z.string().trim().toLowerCase().email().optional(),
+const identifier = z.object({
+  email: z.string().trim().toLowerCase().email("Enter a valid email").optional(),
   phone: z
     .string()
     .trim()
-    .regex(/^\+998\d{9}$/, "Use the format +998901234567")
+    .transform((p) => p.replace(/[\s()-]/g, ""))
+    .pipe(z.string().regex(/^\+998\d{9}$/, "Use the format +998 90 123 45 67"))
     .optional(),
 });
 
-function pickTarget(body: unknown) {
-  const t = parse(target, body);
-  const value = t.email ?? t.phone;
-  if (!value) throw badRequest("target_required", "Send an email or a phone number");
-  return { ...t, value };
+function pickIdentifier(body: unknown) {
+  const id = parse(identifier, body);
+  if (!id.email && !id.phone) throw badRequest("identifier_required", "Enter your email or phone number");
+  return id;
 }
 
-/**
- * Sends a one-time code. There is no email or SMS provider yet, so in
- * development the code is printed in the API's console and returned as
- * `devCode` so the sign-in page can show it.
- */
+const password = z.string().min(8, "The password needs at least 8 characters").max(200);
+
 authRouter.post(
-  "/otp/send",
+  "/register",
   route(async (req, res) => {
-    const { value } = pickTarget(req.body);
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    await prisma.otpCode.create({
-      data: { target: value, code, expiresAt: new Date(Date.now() + CODE_TTL_MS) },
+    const { email, phone } = pickIdentifier(req.body);
+    const body = parse(z.object({ name: z.string().trim().min(2, "Enter your name").max(60), password }), req.body);
+    const taken = await prisma.user.findFirst({ where: email ? { email } : { phone } });
+    if (taken) throw new HttpError(409, "account_exists", "An account with this email or phone already exists. Sign in instead.");
+    const user = await prisma.user.create({
+      data: { email, phone, name: body.name, passwordHash: await hashPassword(body.password) },
     });
-    console.log(`[sign-in code] ${value}: ${code}`);
-    res.json({ sent: true, ...(isProd ? {} : { devCode: code }) });
+    res.status(201).json({ ...issueTokens(user.id), isNew: true, user: publicUser(user) });
   })
 );
 
 authRouter.post(
-  "/otp/verify",
+  "/login",
   route(async (req, res) => {
-    const { email, phone, value } = pickTarget(req.body);
-    const { code, name } = parse(
-      z.object({ code: z.string().length(6), name: z.string().trim().min(2).max(60).optional() }),
-      req.body
-    );
-    const otp = await prisma.otpCode.findFirst({
-      where: { target: value, code, used: false, expiresAt: { gt: new Date() } },
-      orderBy: { createdAt: "desc" },
-    });
-    if (!otp) throw badRequest("wrong_code", "The code is wrong or has expired");
-    await prisma.otpCode.update({ where: { id: otp.id }, data: { used: true } });
-
-    let user = await prisma.user.findFirst({ where: email ? { email } : { phone } });
-    const isNew = !user;
-    if (!user) {
-      user = await prisma.user.create({
-        data: { email, phone, name: name ?? (email ? email.split("@")[0] : "Reader") },
-      });
+    const { email, phone } = pickIdentifier(req.body);
+    const { password: pw } = parse(z.object({ password: z.string().min(1) }), req.body);
+    const key = `${email ?? phone}|${req.ip}`;
+    if (tooManyTries(key)) throw new HttpError(429, "too_many_tries", "Too many wrong passwords. Try again in 15 minutes.");
+    const user = await prisma.user.findFirst({ where: email ? { email } : { phone } });
+    if (!user || !(await checkPassword(pw, user.passwordHash))) {
+      recordFailure(key);
+      throw new HttpError(401, "wrong_password", "Wrong email, phone or password");
     }
-    res.json({ ...issueTokens(user.id), isNew, user: publicUser(user) });
+    clearFailures(key);
+    res.json({ ...issueTokens(user.id), isNew: false, user: publicUser(user) });
   })
 );
 
@@ -107,5 +97,17 @@ meRouter.patch(
     );
     const user = await prisma.user.update({ where: { id: me(req) }, data: body, include: { city: true } });
     res.json({ ...publicUser(user), email: user.email, phone: user.phone });
+  })
+);
+
+meRouter.post(
+  "/password",
+  route(async (req, res) => {
+    const body = parse(z.object({ current: z.string(), next: password }), req.body);
+    const user = await prisma.user.findUnique({ where: { id: me(req) } });
+    if (!user || !(await checkPassword(body.current, user.passwordHash)))
+      throw new HttpError(400, "wrong_password", "Your current password is wrong");
+    await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(body.next) } });
+    res.status(204).end();
   })
 );

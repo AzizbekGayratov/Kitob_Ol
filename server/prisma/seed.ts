@@ -4,6 +4,8 @@
  * Run with `npm run db:setup` (first time) or `npm run db:reset` (start over).
  */
 import { PrismaClient } from "@prisma/client";
+import { hashPassword } from "../src/passwords.js";
+import { depositFor, type Condition } from "../src/deposit.js";
 
 const prisma = new PrismaClient();
 
@@ -85,7 +87,6 @@ async function main() {
   await prisma.loan.deleteMany();
   await prisma.favourite.deleteMany();
   await prisma.book.deleteMany();
-  await prisma.otpCode.deleteMany();
   await prisma.user.deleteMany();
   await prisma.district.deleteMany();
   await prisma.city.deleteMany();
@@ -109,9 +110,10 @@ async function main() {
     cat[slug] = c.id;
   }
 
-  // sample readers (made-up people)
+  // sample readers (made-up people). They all use the password "kitobol123".
+  const demoHash = await hashPassword("kitobol123");
   const mk = (name: string, email: string, city: string, bio: string) =>
-    prisma.user.create({ data: { name, email, bio, cityId: cityByEn[city] } });
+    prisma.user.create({ data: { name, email, bio, cityId: cityByEn[city], passwordHash: demoHash } });
   const dilnoza = await mk("Dilnoza", "dilnoza@example.com", "Tashkent city", "Medical student. I lend the books I've finished.");
   const jasur = await mk("Jasur", "jasur@example.com", "Kashkadarya region", "Physics teacher in Qarshi.");
   const malika = await mk("Malika", "malika@example.com", "Samarkand region", "Reading Uzbek classics again, one per month.");
@@ -163,7 +165,9 @@ async function main() {
           condition: b.condition,
           description: b.description,
           mode: b.mode,
-          depositAmount: b.mode === "LEND" ? b.deposit ?? 30000 : 0,
+          // "deposit" in the list above is the book's market price; the deposit is worked out from it
+          marketPrice: b.deposit ?? 0,
+          depositAmount: b.mode === "LEND" ? depositFor(b.deposit ?? 30000, b.condition as Condition) : 0,
           loanDays: b.days ?? 21,
           cityId: cityByEn[b.city],
           districtId: b.district ? districtByEn[b.district] : null,

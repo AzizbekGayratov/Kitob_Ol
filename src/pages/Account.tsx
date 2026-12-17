@@ -170,7 +170,49 @@ export function Profile() {
           )}
         </div>
       </Card>
+      <ChangePassword />
     </div>
+  );
+}
+
+function ChangePassword() {
+  const { t } = useI18n();
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
+  const [error, setError] = useState("");
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setState("saving");
+    setError("");
+    try {
+      await api.post("/me/password", { current, next });
+      setCurrent("");
+      setNext("");
+      setState("saved");
+    } catch (err) {
+      setError(errorMessage(err, t("common.error")));
+      setState("idle");
+    }
+  };
+
+  return (
+    <Card className="mt-6 p-6">
+      <form onSubmit={save} className="space-y-5">
+        <h2 className="font-semibold text-ink">{t("profile.passwordTitle")}</h2>
+        <Field label={t("profile.currentPassword")}>
+          <Input required type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
+        </Field>
+        <Field label={t("profile.newPassword")} hint={t("auth.passwordHint")}>
+          <Input required minLength={8} type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
+        </Field>
+        {error && <ErrorNote>{error}</ErrorNote>}
+        <Button type="submit" variant="secondary" loading={state === "saving"}>
+          {state === "saved" ? t("profile.passwordSaved") : t("profile.save")}
+        </Button>
+      </form>
+    </Card>
   );
 }
 

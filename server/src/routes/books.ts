@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { depositFor, MIN_PRICE } from "../deposit.js";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
@@ -107,21 +108,22 @@ const bookBody = z
     description: z.string().trim().max(2000).default(""),
     images: z.array(z.string().url()).max(6).default([]),
     mode: z.enum(["LEND", "GIVEAWAY"]),
-    depositAmount: z.number().int().min(0).max(5_000_000).default(0),
+    marketPrice: z.number().int().min(0).max(10_000_000).default(0),
     loanDays: z.number().int().min(3).max(90).default(21),
     cityId: z.number().int(),
     districtId: z.number().int().nullable().optional(),
   })
-  .refine((b) => b.mode === "GIVEAWAY" || b.depositAmount >= 1000, {
-    message: "A lent book needs a deposit of at least 1,000 so'm",
-    path: ["depositAmount"],
+  .refine((b) => b.mode === "GIVEAWAY" || b.marketPrice >= MIN_PRICE, {
+    message: "Enter what the book costs today (at least 5,000 so'm)",
+    path: ["marketPrice"],
   });
 
 function toData(b: z.infer<typeof bookBody>) {
   return {
     ...b,
     images: JSON.stringify(b.images),
-    depositAmount: b.mode === "GIVEAWAY" ? 0 : b.depositAmount,
+    // The owner gives the market price; the deposit is worked out from it.
+    depositAmount: b.mode === "GIVEAWAY" ? 0 : depositFor(b.marketPrice, b.condition),
     districtId: b.districtId ?? null,
   };
 }
