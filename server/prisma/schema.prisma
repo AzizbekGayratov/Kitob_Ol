@@ -1,6 +1,6 @@
 // KitobOL database.
-// SQLite for local development. To move to PostgreSQL, change the provider
-// below and DATABASE_URL in .env, then run `npx prisma migrate dev`.
+// SQLite for local development. The live server uses PostgreSQL:
+// scripts/use-postgres.mjs switches the provider below during the server build.
 
 generator client {
   provider = "prisma-client-js"
@@ -154,4 +154,14 @@ model Review {
   createdAt DateTime @default(now())
 
   @@unique([loanId, authorId])
+}
+
+// Book photos are kept in the database, so they survive server restarts
+// on hosts whose disk is wiped (like Render's free plan).
+model Image {
+  id        String   @id @default(cuid())
+  mime      String
+  data      Bytes
+  ownerId   String
+  createdAt DateTime @default(now())
 }

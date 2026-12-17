@@ -30,6 +30,15 @@ Create an account with an email or phone number and a password. Sign-in is free:
 
 To start over with fresh sample data, run `npm --prefix server run db:reset`. To run the deposit rule tests, run `npm --prefix server test`.
 
+## Putting it online
+
+- **Website:** Vercel builds it from `main` on GitHub. `vercel.json` sends `/api` and `/uploads` to the API, so both live on one address.
+- **API:** Render's free plan, set up by `render.yaml` (Render > New > Blueprint). It sleeps after 15 minutes without visits; the next visit takes about 30 seconds to wake it.
+- **Database:** free PostgreSQL on Neon. Paste its connection string into Render as `DATABASE_URL`. The build switches Prisma from SQLite to PostgreSQL, and every start adds the regions and categories if the database is empty. It never adds sample people or wipes data there.
+- **Photos** are stored in the database, because Render's free disk is wiped on restart.
+
+If Render gives the API a different address than `kitobol-api.onrender.com`, change it in `vercel.json`.
+
 ## How a loan works
 
 ```
@@ -67,4 +76,3 @@ Loan actions: `accept`, `decline`, `cancel`, `pay_deposit`, `confirm_handover`, 
 
 - **Real payments.** "Pay the deposit" is a demo button and moves no money. Holding deposits needs a payment provider (such as Payme or Click) and a check of what Uzbek law requires for holding other people's money.
 - **Forgot password.** Resetting a password needs a way to reach the person, such as a Telegram bot (free) or email.
-- **Hosting.** For a public site, switch the database to PostgreSQL (change `provider` in `schema.prisma`) and store photos in cloud storage instead of `server/uploads/`.

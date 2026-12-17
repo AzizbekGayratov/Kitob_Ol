@@ -7,7 +7,9 @@
     "typecheck": "tsc --noEmit",
     "db:setup": "prisma db push && tsx prisma/seed.ts",
     "db:reset": "tsx prisma/seed.ts",
-    "test": "tsx --test src/loans.test.ts src/deposit.test.ts"
+    "test": "tsx --test src/loans.test.ts src/deposit.test.ts",
+    "render:build": "npm ci --include=dev && node scripts/use-postgres.mjs && prisma generate",
+    "render:start": "prisma db push --skip-generate && tsx prisma/seed.ts --places-only && tsx src/index.ts"
   },
   "description": "KitobOL API: book sharing with refundable deposits",
   "dependencies": {
@@ -32,5 +34,8 @@
   "type": "module",
   "prisma": {
     "seed": "tsx prisma/seed.ts"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

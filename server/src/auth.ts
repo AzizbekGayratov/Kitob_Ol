@@ -2,6 +2,7 @@ import jwt from "jsonwebtoken";
 import type { NextFunction, Request, Response } from "express";
 import { HttpError } from "./http.js";
 
+if (process.env.NODE_ENV === "production" && !process.env.JWT_SECRET) throw new Error("Set JWT_SECRET on the live server");
 const SECRET = process.env.JWT_SECRET ?? "change-me-local-dev-only";
 const ACCESS_TTL = "1h";
 const REFRESH_TTL = "30d";

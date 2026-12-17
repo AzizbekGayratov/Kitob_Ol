@@ -106,7 +106,7 @@ const bookBody = z
     categoryId: z.number().int(),
     condition: z.enum(["NEW", "GOOD", "WORN"]),
     description: z.string().trim().max(2000).default(""),
-    images: z.array(z.string().url()).max(6).default([]),
+    images: z.array(z.string().regex(/^(\/uploads\/[\w-]+|https?:\/\/\S+)$/, "Not a photo address")).max(6).default([]),
     mode: z.enum(["LEND", "GIVEAWAY"]),
     marketPrice: z.number().int().min(0).max(10_000_000).default(0),
     loanDays: z.number().int().min(3).max(90).default(21),

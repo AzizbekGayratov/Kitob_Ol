@@ -2,6 +2,10 @@
  * Fills a fresh database with Uzbekistan's regions, book categories and
  * some sample readers and books, so the site has something to show.
  * Run with `npm run db:setup` (first time) or `npm run db:reset` (start over).
+ *
+ * On the live server it runs as `seed.ts --places-only`: it adds only the
+ * regions, districts and categories, and only into an empty database.
+ * It never deletes anything there.
  */
 import { PrismaClient } from "@prisma/client";
 import { hashPassword } from "../src/passwords.js";
@@ -81,16 +85,13 @@ const categories: [string, string, string, string][] = [
 ];
 
 async function main() {
-  // start from empty tables, children first
-  await prisma.review.deleteMany();
-  await prisma.loanEvent.deleteMany();
-  await prisma.loan.deleteMany();
-  await prisma.favourite.deleteMany();
-  await prisma.book.deleteMany();
-  await prisma.user.deleteMany();
-  await prisma.district.deleteMany();
-  await prisma.city.deleteMany();
-  await prisma.category.deleteMany();
+  const placesOnly = process.argv.includes("--places-only");
+  if (placesOnly) {
+    if ((await prisma.city.count()) > 0) return console.log("Regions and categories are already there.");
+  } else {
+    if (process.env.NODE_ENV === "production") throw new Error("Refusing to wipe the live database. Use --places-only.");
+    await wipe();
+  }
 
   const cityByEn: Record<string, number> = {};
   for (const [nameUz, nameRu, nameEn] of regions) {
@@ -109,6 +110,8 @@ async function main() {
     const c = await prisma.category.create({ data: { slug, nameUz, nameRu, nameEn } });
     cat[slug] = c.id;
   }
+
+  if (placesOnly) return console.log(`Added ${regions.length} regions and ${categories.length} categories.`);
 
   // sample readers (made-up people). They all use the password "kitobol123".
   const demoHash = await hashPassword("kitobol123");
@@ -211,6 +214,20 @@ async function main() {
   await past(7, nodira.id, [4, 5], ["Good book, quick meetup.", "Careful reader, thank you!"]);
 
   console.log(`Seeded ${regions.length} regions, ${categories.length} categories, 5 readers, ${books.length} books.`);
+}
+
+/** Empties every table, children first. Local development only. */
+async function wipe() {
+  await prisma.image.deleteMany();
+  await prisma.review.deleteMany();
+  await prisma.loanEvent.deleteMany();
+  await prisma.loan.deleteMany();
+  await prisma.favourite.deleteMany();
+  await prisma.book.deleteMany();
+  await prisma.user.deleteMany();
+  await prisma.district.deleteMany();
+  await prisma.city.deleteMany();
+  await prisma.category.deleteMany();
 }
 
 main()
