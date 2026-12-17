@@ -1,40 +1,74 @@
-import App from "./App.tsx";
-import "./assets/css/index.css";
-import { Provider } from "react-redux";
-import { store } from "./Store/index.ts";
-import { createTheme } from "@mui/material";
+import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
+import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ThemeProvider } from "@emotion/react";
+import "./index.css";
+import { AuthProvider } from "./auth/Auth";
+import { I18nProvider, useI18n } from "./i18n/I18n";
+import { Layout, RequireAuth } from "./components/Layout";
+import { Empty, LinkButton, PageSpinner } from "./components/ui";
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      retryDelay: (attempIndex) => Math.min(1000 * 2 ** attempIndex, 30000),
-    },
-  },
-});
+const Home = lazy(() => import("./pages/Home"));
+const Browse = lazy(() => import("./pages/Browse"));
+const BookDetail = lazy(() => import("./pages/BookDetail"));
+const ShareBook = lazy(() => import("./pages/ShareBook"));
+const Loans = lazy(() => import("./pages/Loans"));
+const LoanDetail = lazy(() => import("./pages/LoanDetail"));
+const SignIn = lazy(() => import("./pages/SignIn"));
+const Shelf = lazy(() => import("./pages/Account").then((m) => ({ default: m.Shelf })));
+const Favourites = lazy(() => import("./pages/Account").then((m) => ({ default: m.Favourites })));
+const Profile = lazy(() => import("./pages/Account").then((m) => ({ default: m.Profile })));
+const UserPage = lazy(() => import("./pages/Account").then((m) => ({ default: m.UserPage })));
 
-declare module "@mui/material/styles" {
-  interface Theme {
-    status: {};
-  }
-
-  interface ThemeOptions {
-    status?: {};
-  }
+function NotFound() {
+  const { t } = useI18n();
+  return (
+    <div className="container pt-16">
+      <Empty title={t("common.notFound")} action={<LinkButton to="/">{t("common.home")}</LinkButton>} />
+    </div>
+  );
 }
 
-const theme = createTheme({
-  status: {},
+const router = createBrowserRouter([
+  {
+    element: <Layout />,
+    children: [
+      { path: "/", element: <Home /> },
+      { path: "/books", element: <Browse /> },
+      { path: "/books/:id", element: <BookDetail /> },
+      { path: "/users/:id", element: <UserPage /> },
+      { path: "/signin", element: <SignIn /> },
+      {
+        element: <RequireAuth />,
+        children: [
+          { path: "/share", element: <ShareBook /> },
+          { path: "/books/:id/edit", element: <ShareBook /> },
+          { path: "/shelf", element: <Shelf /> },
+          { path: "/loans", element: <Loans /> },
+          { path: "/loans/:id", element: <LoanDetail /> },
+          { path: "/favourites", element: <Favourites /> },
+          { path: "/profile", element: <Profile /> },
+        ],
+      },
+      { path: "*", element: <NotFound /> },
+    ],
+  },
+]);
+
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
 });
 
 createRoot(document.getElementById("root")!).render(
-  <QueryClientProvider client={queryClient}>
-    <Provider store={store}>
-      <ThemeProvider theme={theme}>
-        <App />
-      </ThemeProvider>
-    </Provider>
-  </QueryClientProvider>
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <I18nProvider>
+        <AuthProvider>
+          <Suspense fallback={<PageSpinner />}>
+            <RouterProvider router={router} />
+          </Suspense>
+        </AuthProvider>
+      </I18nProvider>
+    </QueryClientProvider>
+  </StrictMode>
 );

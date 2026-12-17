@@ -1,0 +1,167 @@
+// KitobOL database.
+// SQLite for local development. To move to PostgreSQL, change the provider
+// below and DATABASE_URL in .env, then run `npx prisma migrate dev`.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id         String   @id @default(cuid())
+  name       String
+  email      String?  @unique
+  phone      String?  @unique
+  bio        String   @default("")
+  avatarUrl  String?
+  cityId     Int?
+  city       City?    @relation(fields: [cityId], references: [id])
+  createdAt  DateTime @default(now())
+
+  books        Book[]
+  favourites   Favourite[]
+  loansAsOwner Loan[]      @relation("LoanOwner")
+  loansAsBorrower Loan[]   @relation("LoanBorrower")
+  reviewsWritten  Review[] @relation("ReviewAuthor")
+  reviewsReceived Review[] @relation("ReviewTarget")
+  loanEvents   LoanEvent[]
+}
+
+// One-time sign-in codes sent by email or SMS.
+model OtpCode {
+  id        String   @id @default(cuid())
+  target    String // email address or phone number
+  code      String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([target])
+}
+
+model City {
+  id        Int        @id @default(autoincrement())
+  nameUz    String
+  nameRu    String
+  nameEn    String
+  districts District[]
+  books     Book[]
+  users     User[]
+}
+
+model District {
+  id     Int    @id @default(autoincrement())
+  cityId Int
+  city   City   @relation(fields: [cityId], references: [id])
+  nameUz String
+  nameRu String
+  nameEn String
+  books  Book[]
+}
+
+model Category {
+  id     Int    @id @default(autoincrement())
+  slug   String @unique
+  nameUz String
+  nameRu String
+  nameEn String
+  books  Book[]
+}
+
+// One row per physical copy that someone is sharing.
+model Book {
+  id            String    @id @default(cuid())
+  ownerId       String
+  owner         User      @relation(fields: [ownerId], references: [id])
+  title         String
+  author        String
+  language      String // uz | ru | en | other
+  categoryId    Int
+  category      Category  @relation(fields: [categoryId], references: [id])
+  condition     String // NEW | GOOD | WORN
+  description   String    @default("")
+  images        String    @default("[]") // JSON array of image URLs
+  mode          String // LEND (comes back, with a refundable deposit) | GIVEAWAY (free, stays with the reader)
+  depositAmount Int       @default(0) // in so'm
+  loanDays      Int       @default(21)
+  cityId        Int
+  city          City      @relation(fields: [cityId], references: [id])
+  districtId    Int?
+  district      District? @relation(fields: [districtId], references: [id])
+  status        String    @default("AVAILABLE") // AVAILABLE | ON_LOAN | GIVEN | HIDDEN
+  createdAt     DateTime  @default(now())
+
+  favourites Favourite[]
+  loans      Loan[]
+
+  @@index([status, cityId])
+}
+
+model Favourite {
+  userId    String
+  bookId    String
+  user      User     @relation(fields: [userId], references: [id])
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, bookId])
+}
+
+// A request to borrow (or receive) one book. See src/loans.ts for the states.
+model Loan {
+  id               String    @id @default(cuid())
+  bookId           String
+  book             Book      @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  ownerId          String
+  owner            User      @relation("LoanOwner", fields: [ownerId], references: [id])
+  borrowerId       String
+  borrower         User      @relation("LoanBorrower", fields: [borrowerId], references: [id])
+  mode             String // copied from the book at request time
+  status           String // see LOAN_STATUSES in src/loans.ts
+  depositAmount    Int       @default(0)
+  depositStatus    String    @default("NONE") // NONE | AWAITING | HELD | REFUNDED | PAID_TO_OWNER | SPLIT
+  depositToOwner   Int       @default(0) // set when a dispute is settled
+  message          String    @default("")
+  ownerHandedOver  Boolean   @default(false)
+  borrowerReceived Boolean   @default(false)
+  loanDays         Int       @default(21)
+  dueAt            DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  events  LoanEvent[]
+  reviews Review[]
+
+  @@index([ownerId])
+  @@index([borrowerId])
+}
+
+model LoanEvent {
+  id        String   @id @default(cuid())
+  loanId    String
+  loan      Loan     @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  actorId   String
+  actor     User     @relation(fields: [actorId], references: [id])
+  type      String
+  note      String   @default("")
+  createdAt DateTime @default(now())
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  loanId    String
+  loan      Loan     @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User     @relation("ReviewAuthor", fields: [authorId], references: [id])
+  targetId  String
+  target    User     @relation("ReviewTarget", fields: [targetId], references: [id])
+  rating    Int // 1..5
+  comment   String   @default("")
+  createdAt DateTime @default(now())
+
+  @@unique([loanId, authorId])
+}
