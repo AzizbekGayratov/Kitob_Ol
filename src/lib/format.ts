@@ -4,7 +4,7 @@ import { twMerge } from "tailwind-merge";
 export const cn = (...c: ClassValue[]) => twMerge(clsx(c));
 
 /** 150000 → "150 000" */
-export const money = (n: number) => n.toLocaleString("ru-RU").replace(/[  ]/g, " ");
+export const money = (n: number) => n.toLocaleString("ru-RU").replace(/[\u00a0\u202f]/g, " ");
 
 type Lang = "uz" | "ru" | "en";
 
